@@ -1,0 +1,210 @@
+// Prisma schema for the SkyMeta flight metasearch platform.
+// Local dev uses SQLite; production points at Supabase PostgreSQL —
+// just switch the provider below to "postgresql" and update DATABASE_URL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Users & auth (compatible with NextAuth.js)
+// ---------------------------------------------------------------------------
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+model User {
+  id            String             @id @default(cuid())
+  name          String?
+  email         String             @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?
+  role          UserRole           @default(USER)
+  locale        String             @default("en")
+  currency      String             @default("USD")
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  accounts  Account[]
+  sessions  Session[]
+  searches  SearchHistory[]
+  trips     Trip[]
+  favorites Favorite[]
+  alerts    PriceAlert[]
+  analytics AnalyticsEvent[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ---------------------------------------------------------------------------
+// User product data
+// ---------------------------------------------------------------------------
+
+model SearchHistory {
+  id          String   @id @default(cuid())
+  userId      String
+  tripType    String
+  origin      String
+  destination String
+  departDate  String
+  returnDate  String?
+  cabinClass  String
+  passengers  Int
+  currency    String
+  results     Int?
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model Trip {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  origin      String
+  destination String
+  departDate  String?
+  returnDate  String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String
+  offerId   String
+  airline   String?
+  price     Float?
+  currency  String?
+  fromCode  String
+  toCode    String
+  departAt  DateTime?
+  payload   String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, offerId])
+  @@index([userId])
+}
+
+model PriceAlert {
+  id          String    @id @default(cuid())
+  userId      String
+  origin      String
+  destination String
+  departDate  String?
+  returnDate  String?
+  maxPrice    Float
+  currency    String
+  active      Boolean   @default(true)
+  lastChecked DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Metasearch business data
+// ---------------------------------------------------------------------------
+
+model Partner {
+  id               String   @id @default(cuid())
+  name             String
+  slug             String   @unique
+  type             String // AIRLINE | OTA
+  logoUrl          String?
+  baseUrl          String
+  deepLinkTemplate String?
+  commissionRate   Float    @default(0)
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model AnalyticsEvent {
+  id         String   @id @default(cuid())
+  userId     String?
+  event      String
+  properties String?
+  path       String?
+  ipHash     String?
+  userAgent  String?
+  locale     String?
+  currency   String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([event, createdAt])
+  @@index([createdAt])
+}
+
+model Deal {
+  id         String   @id @default(cuid())
+  slug       String   @unique
+  title      String
+  origin     String
+  destination String
+  price      Float
+  currency   String   @default("USD")
+  departDate String?
+  returnDate String?
+  airline    String?
+  seatsLeft  Int?
+  blurb      String?
+  published  Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
